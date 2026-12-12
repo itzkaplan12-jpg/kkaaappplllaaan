@@ -64,6 +64,8 @@
   #clock .d{margin-top:8px;font-size:10px;letter-spacing:.42em;text-transform:uppercase;color:#4a4a52}
   #brand{position:absolute;right:26px;top:22px;z-index:3;font-size:11px;letter-spacing:.3em;
     text-transform:uppercase;color:#fff;opacity:.85}
+  #ver{position:absolute;right:27px;top:44px;z-index:3;font-size:9px;letter-spacing:.2em;
+    text-transform:uppercase;color:#3a3a42}
 
   #icons{position:absolute;left:26px;top:26px;z-index:3;display:grid;
     grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:12px 4px;width:88px}
@@ -195,6 +197,7 @@
 <div id="desk">
   <div id="clock"><div class="t" id="clkT">3:40 PM</div><div class="d" id="clkD">Saturday, December 12</div></div>
   <div id="brand">kaplan</div>
+  <div id="ver">v11</div>
 
   <div id="icons">
     <button class="ico" data-open="anime">
@@ -463,7 +466,7 @@ A.vid.addEventListener('timeupdate', () => {
   if (Math.floor(t) % 5 === 0) save();
   if (A.autoIntro && !A.introDone && t > 1.5 && t < A.introTo - 1){
     A.introDone = true;
-    try { A.vid.currentTime = A.introTo; } catch (e) {}
+    seekTo(A.introTo);
   }
 });
 A.vid.addEventListener('ended', () => { if (A.auto) goEp(A.ep + 1); });
@@ -530,16 +533,34 @@ $('#aGo').onclick = () => {
 $('#aNum').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aGo').click(); });
 $('#aPrev').onclick = () => goEp(A.ep - 1);
 $('#aNext').onclick = () => goEp(A.ep + 1);
+/* a seek that survives hls. sets, checks it stuck, re-arms if it did not. */
+function seekTo(t){
+  const v = A.vid;
+  if (!v) return;
+  try { v.currentTime = t; } catch (e) {}
+  if (A.hls){ try { A.hls.startLoad(); } catch (e) {} }
+  setTimeout(() => {
+    try {
+      if (Math.abs(v.currentTime - t) > 25){
+        if (A.hls){ try { A.hls.startLoad(); } catch (e) {} }
+        v.currentTime = t;
+      }
+    } catch (e) {}
+  }, 450);
+  setStat('jumped to ' + Math.round(t) + 's');
+}
+
 $('#aSkip').onclick = () => {
   A.introDone = true;
   const d = A.vid.duration || 1e9;
-  try { A.vid.currentTime = Math.min(A.introTo, Math.max(0, d - 5)); } catch (e) {}
+  seekTo(Math.min(A.introTo, Math.max(0, d - 5)));
 };
 $('#aIntro').onclick = () => {
   A.autoIntro = !A.autoIntro;
   if (!A.autoIntro) A.introDone = false;
   $('#aIntro').classList.toggle('on', A.autoIntro);
   db.autoIntro = A.autoIntro; save();
+  setStat('auto intro ' + (A.autoIntro ? 'on' : 'off'));
 };
 $('#aAuto').onclick = () => { A.auto = !A.auto; $('#aAuto').classList.toggle('on', A.auto); };
 $('#aFull').onclick = () => {
@@ -547,6 +568,17 @@ $('#aFull').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else if (st.requestFullscreen) st.requestFullscreen().catch(() => {});
 };
+/* keys: space = play/pause, s = skip intro, arrows = scrub */
+addEventListener('keydown', e => {
+  if (openApp !== 'anime') return;
+  const tg = (e.target && e.target.tagName) || '';
+  if (tg === 'INPUT' || tg === 'TEXTAREA') return;
+  const v = A.vid;
+  if (e.code === 'Space'){ e.preventDefault(); if (v.paused) v.play().catch(() => {}); else v.pause(); }
+  else if (e.code === 'KeyS'){ e.preventDefault(); $('#aSkip').click(); }
+  else if (e.code === 'ArrowRight'){ e.preventDefault(); seekTo((v.currentTime || 0) + 10); }
+  else if (e.code === 'ArrowLeft'){ e.preventDefault(); seekTo(Math.max(0, (v.currentTime || 0) - 10)); }
+}, true);
 
 /* ================= games ================= */
 const GAMES = [
