@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "note": "edit this file to move the app or add relays - no need to touch index.html",
+  "relays": [
+    "https://holy-heart-660c.itzkaplan12.workers.dev"
+  ],
+  "mirrors": [],
+  "games": []
+}

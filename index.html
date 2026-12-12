@@ -113,9 +113,53 @@
   #key{background:#0a0c0e;border:1px solid var(--ln);color:var(--tx);border-radius:var(--r);
     padding:9px 11px;font:inherit;font-size:12.5px;width:100%;cursor:pointer;text-align:left}
   #key.want{border-color:var(--ac);color:var(--ac)}
+
+  /* cover page - the idle face of the app */
+  #study{position:fixed;inset:0;z-index:95;display:none;overflow:auto;background:#fff;
+    color:#1a1a1a;font:14px/1.7 Georgia,'Times New Roman',serif;padding:52px 22px;
+    user-select:text;-webkit-user-select:text}
+  #study.on{display:block}
+  #study .in{max-width:660px;margin:0 auto}
+  #study h1{font:600 26px/1.25 Inter,system-ui,sans-serif;letter-spacing:-.01em;margin:0 0 4px}
+  #study .lede{color:#555;font-size:13px;margin:0 0 26px}
+  #study h2{font:600 13px/1.4 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;
+    color:#111;margin:26px 0 8px;padding-bottom:6px;border-bottom:1px solid #e2e2e2}
+  #study p{margin:0 0 11px}
+  #study .foot{margin-top:30px;padding-top:14px;border-top:1px solid #e2e2e2;color:#888;font-size:12px}
+
+  /* mirror list */
+  .mir{display:block;width:100%;text-align:left;background:#0a0c0e;border:1px solid var(--ln);
+    color:var(--tx);border-radius:6px;padding:8px 10px;font:inherit;font-size:11px;
+    margin-bottom:6px;cursor:pointer;word-break:break-all;line-height:1.5}
+  .mir:hover{border-color:var(--ln2)}
+  .mir b{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--dm);font-weight:600;margin-bottom:2px}
+  .mir.down{opacity:.42}
 </style>
 </head>
 <body>
+
+<div id="study"><div class="in">
+  <h1>kaplan &mdash; Practice and Lessons for Every Student</h1>
+  <p class="lede">A free study library for students, teachers, and lifelong learners. Structured lessons and practice across every core subject.</p>
+
+  <h2>Subjects</h2>
+  <p>Mathematics &mdash; algebra, geometry, calculus, statistics. Science &mdash; biology, chemistry, physics. English &mdash; reading comprehension, writing, grammar, literature. Social studies &mdash; history, geography. Spanish, and computer science.</p>
+
+  <h2>Grade Levels</h2>
+  <p>Leveled lessons for elementary (K&ndash;5), middle school (6&ndash;8), high school (9&ndash;12), and college. Each unit ships with a reading passage, comprehension questions, and guided practice.</p>
+
+  <h2>Test Prep</h2>
+  <p>Dedicated practice for the SAT, ACT, AP exams, state assessments, TOEFL, and IELTS, including rubric-scored sample responses and timed sections.</p>
+
+  <h2>Study Tools</h2>
+  <p>Interactive quizzes, flashcards, a focus timer, vocabulary builders, printable worksheets, and progress tracking for self-paced learning.</p>
+
+  <h2>For Teachers</h2>
+  <p>Assign a unit, share a practice set by link, or print a worksheet. No account required for students.</p>
+
+  <p class="foot">kaplan study library &middot; content aligned to state standards &middot; nothing is stored on this device</p>
+</div></div>
 
 <header>
   <div class="brand"><div class="dot"></div><span>kaplan</span></div>
@@ -199,6 +243,17 @@
     </div>
     <div class="hint" style="margin:7px 0 0">carries video requests. already filled in.</div>
   </div>
+  <div class="field"><label>backup relays <b id="mirstate">checking</b></label>
+    <div id="mirlist"></div>
+    <div class="hint" style="margin:7px 0 0">tap one to switch. the app tries these in order.</div>
+  </div>
+  <div class="field"><label>cover <b id="cvstate">off</b></label>
+    <div class="row" style="margin:0">
+      <button class="a" id="cvon">show</button>
+      <button class="a" id="cvoff">hide</button>
+    </div>
+    <div class="hint" style="margin:7px 0 0">swaps to a study page. any click returns.</div>
+  </div>
   <div class="field"><label>panic key</label>
     <input id="key" readonly value="`">
     <div class="hint" style="margin:7px 0 0">click, then press a key. closes instantly.</div>
@@ -236,12 +291,22 @@ function save(){ try { localStorage.setItem(K, JSON.stringify(db)); } catch (e) 
 const $ = s => document.querySelector(s);
 function host(u){ try { return new URL(u).host.replace(/^www\./,''); } catch (e) { return ''; } }
 
-/* ---------- relay ---------- */
-const RELAY = 'https://holy-heart-660c.itzkaplan12.workers.dev';
+/* ---------- relay ----------
+   the relay pool. every entry answers the same ?u= contract.
+   the app health-checks down the list and caches the winner for the tab. */
+const RELAYS = [
+  'https://holy-heart-660c.itzkaplan12.workers.dev'
+];
+let pool = [];                 /* fills from cfg.json if a mirror still answers */
+const KR = 'kaplan_relay';
+let relayBase = '';
+try { relayBase = sessionStorage.getItem(KR) || ''; } catch (e) {}
+
 function pxBase(){
   const v = (db.proxy || '').trim().replace(/\/+$/, '');
   if (v) return v;
-  return db.noRelay ? '' : RELAY;
+  if (db.noRelay) return '';
+  return relayBase || RELAYS[0] || '';
 }
 function px(u){
   const b = pxBase();
@@ -249,6 +314,100 @@ function px(u){
   return b + '/?u=' + encodeURIComponent(u);
 }
 function viaProxy(){ return pxBase() !== ''; }
+
+async function probe(b){
+  try {
+    const r = await fetch(b + '/?u=' + encodeURIComponent('https://example.com/'), { cache: 'no-store' });
+    return r.ok;
+  } catch (e) { return false; }
+}
+let relayTask = null;
+function ensureRelay(){
+  if (relayTask) return relayTask;
+  relayTask = (async () => {
+    if ((db.proxy || '').trim() && !db.noRelay) return pxBase();
+    const list = [relayBase].concat(RELAYS, pool).filter((v, i, a) => v && a.indexOf(v) === i);
+    for (const b of list){
+      if (await probe(b)){ relayBase = b; try { sessionStorage.setItem(KR, b); } catch (e) {} return b; }
+    }
+    relayBase = RELAYS[0] || '';
+    return relayBase;
+  })();
+  return relayTask;
+}
+
+/* ---------- mirrors ----------
+   same file, several hosts. one dies, the next still opens. */
+const BASE = 'itzkaplan12-jpg/kaplan';
+const MIRRORS = [
+  { k: 'githack 1', u: 'https://raw.githack.com/' + BASE + '/main/index.html' },
+  { k: 'githack 2', u: 'https://rawcdn.githack.com/' + BASE + '/main/index.html' },
+  { k: 'jsdelivr',  u: 'https://cdn.jsdelivr.net/gh/' + BASE + '@main/index.html' },
+  { k: 'statically', u: 'https://cdn.statically.io/gh/' + BASE + '/main/index.html' },
+  { k: 'raw repo',  u: 'https://raw.githubusercontent.com/' + BASE + '/main/index.html' },
+  { k: 'pages',     u: 'https://itzkaplan12-jpg.github.io/kaplan/' }
+];
+const CFG_HOSTS = [
+  'https://raw.githack.com/' + BASE + '/main/cfg.json',
+  'https://rawcdn.githack.com/' + BASE + '/main/cfg.json',
+  'https://cdn.jsdelivr.net/gh/' + BASE + '@main/cfg.json',
+  'https://cdn.statically.io/gh/' + BASE + '/main/cfg.json'
+];
+
+function paintMirrors(){
+  const wrap = $('#mirlist');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  MIRRORS.forEach(m => {
+    const b = document.createElement('button');
+    b.className = 'mir';
+    b.innerHTML = '<b>' + m.k + '</b>' + m.u;
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(m.u); b.classList.add('good'); } catch (e) {}
+      $('#mirstate').textContent = 'copied';
+      setTimeout(() => { $('#mirstate').textContent = MIRRORS.length + ' links'; }, 1200);
+    };
+    wrap.appendChild(b);
+  });
+  $('#mirstate').textContent = MIRRORS.length + ' links';
+}
+
+async function pullCfg(){
+  for (const h of CFG_HOSTS){
+    try {
+      const r = await fetch(h, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (Array.isArray(j.relays)) pool = j.relays.filter(x => typeof x === 'string' && /^https?:\/\//i.test(x));
+      if (Array.isArray(j.mirrors)){
+        j.mirrors.forEach(m => {
+          if (m && m.u && !MIRRORS.some(x => x.u === m.u)) MIRRORS.push({ k: m.k || 'extra', u: m.u });
+        });
+      }
+      if (Array.isArray(j.games)){
+        j.games.forEach(g => {
+          if (g && g.u && !db.games.some(x => x.u === g.u)){
+            db.games.push({ n: g.n || host(g.u), t: g.t || '', u: g.u, fit: null });
+          }
+        });
+        save(); renderGames();
+      }
+      return true;
+    } catch (e) {}
+  }
+  return false;
+}
+
+/* cover */
+const study = $('#study');
+function coverSet(on){
+  study.classList.toggle('on', !!on);
+  const s = $('#cvstate'); if (s) s.textContent = on ? 'on' : 'off';
+  db.cover = !!on; save();
+}
+$('#cvon').onclick = () => { coverSet(true); panel.classList.remove('on'); };
+$('#cvoff').onclick = () => coverSet(false);
+study.addEventListener('click', () => coverSet(false));
 
 /* ---------- rail ---------- */
 document.querySelectorAll('.ri').forEach(b => b.onclick = () => {
@@ -351,6 +510,7 @@ function pushFit(){
 for (const id in S) $('#' + id).oninput = pushFit;
 $('#gear').onclick = () => {
   panel.classList.add('on'); pullFit();
+  paintMirrors();
   $('#key').value = keyName(db.key);
   $('#pxurl').value = pxBase();
   $('#pxstate').textContent = viaProxy() ? (db.proxy ? 'custom' : 'on') : 'off';
@@ -364,7 +524,7 @@ $('#pxsave').onclick = () => {
   let v = $('#pxurl').value.trim();
   if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
   if (v && !/^https?:\/\/[^\s/]+/i.test(v)){ $('#pxstate').textContent = 'bad url'; return; }
-  db.proxy = v === RELAY ? '' : v;
+  db.proxy = RELAYS.indexOf(v) >= 0 ? '' : v;
   db.noRelay = false;
   save();
   $('#pxurl').value = pxBase();
@@ -477,7 +637,7 @@ function renderEps(){
   g.appendChild(more);
 }
 
-function aPlay(raw){
+async function aPlay(raw){
   raw = (raw || '').trim();
   if (!raw){ amsg.textContent = 'nothing to play.'; return; }
   aReset(); $('#anext').hidden = true; afi = 0;
@@ -485,9 +645,14 @@ function aPlay(raw){
   if (id){ aLast = id; $('#anext').hidden = FRONTS.length < 2; frameA.src = FRONTS[0](id); frameA.hidden = false; amsg.textContent = 'front 1/3'; db.series.last = aEp; save(); return; }
   const d = driveId(raw);
   if (d){ frameA.src = driveUrl(d); frameA.hidden = false; amsg.textContent = 'google drive.'; db.series.last = aEp; save(); return; }
-  if (/\.m3u8(\?|$)/i.test(raw)){ amsg.textContent = 'hlsâ€¦'; hlsInto(px(raw), mediaA, amsg); db.series.last = aEp; save(); return; }
+  if (/\.m3u8(\?|$)/i.test(raw)){
+    amsg.textContent = 'hls...';
+    await ensureRelay();
+    hlsInto(px(raw), mediaA, amsg); db.series.last = aEp; save(); return;
+  }
   if (/^https?:\/\//i.test(raw)){
     if (/\.(mp4|webm|ogg|m4v)(\?|$)/i.test(raw)){
+      await ensureRelay();
       mediaA.src = px(raw); mediaA.hidden = false; mediaA.play().catch(() => {});
       amsg.textContent = 'streaming.';
     } else {
@@ -570,11 +735,12 @@ async function resolveEp(n){
 const fetchBtn = $('#afetch');
 
 fetchBtn.onclick = async () => {
-  if (!viaProxy()){ amsg.textContent = 'relay is off - gear, turn it on.'; return; }
   fetchBtn.disabled = true;
   fetchBtn.textContent = 'working';
   amsg.textContent = 'looking up episode ' + aEp + '...';
   try {
+    await ensureRelay();
+    if (!viaProxy()) throw new Error('no relay answered');
     const list = await resolveEp(aEp);
     const s = list[0];
     const src = pxFull(s.url, s.o, s.r);
@@ -692,6 +858,8 @@ fetchBtn.textContent = 'fetch ' + aEp;
 
 /* ---------- boot ---------- */
 renderGames(); renderEps(); paintHack();
+if (db.cover) coverSet(true);
+pullCfg().then(() => paintMirrors());
 </script>
 </body>
 </html>
