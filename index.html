@@ -338,20 +338,24 @@ function ensureRelay(){
 
 /* ---------- mirrors ----------
    same file, several hosts. one dies, the next still opens. */
-const BASE = 'itzkaplan12-jpg/kaplan';
-const MIRRORS = [
-  { k: 'githack 1', u: 'https://raw.githack.com/' + BASE + '/main/index.html' },
-  { k: 'githack 2', u: 'https://rawcdn.githack.com/' + BASE + '/main/index.html' },
-  { k: 'jsdelivr',  u: 'https://cdn.jsdelivr.net/gh/' + BASE + '@main/index.html' },
-  { k: 'statically', u: 'https://cdn.statically.io/gh/' + BASE + '/main/index.html' },
-  { k: 'raw repo',  u: 'https://raw.githubusercontent.com/' + BASE + '/main/index.html' },
-  { k: 'pages',     u: 'https://itzkaplan12-jpg.github.io/kaplan/' }
-];
+const REPOS = ['kkaaappplllaaan', 'kaplan'];
+const MIRRORS = [];
+REPOS.forEach(r => {
+  const B = 'itzkaplan12-jpg/' + r;
+  MIRRORS.push({ k: 'githack ' + r, u: 'https://raw.githack.com/' + B + '/main/index.html' });
+  MIRRORS.push({ k: 'githack2 ' + r, u: 'https://rawcdn.githack.com/' + B + '/main/index.html' });
+  MIRRORS.push({ k: 'jsdelivr ' + r, u: 'https://cdn.jsdelivr.net/gh/' + B + '@main/index.html' });
+  MIRRORS.push({ k: 'statically ' + r, u: 'https://cdn.statically.io/gh/' + B + '/main/index.html' });
+});
+MIRRORS.push({ k: 'raw', u: 'https://raw.githubusercontent.com/itzkaplan12-jpg/kkaaappplllaaan/main/index.html' });
+MIRRORS.push({ k: 'pages', u: 'https://itzkaplan12-jpg.github.io/kkaaappplllaaan/' });
+
 const CFG_HOSTS = [
-  'https://raw.githack.com/' + BASE + '/main/cfg.json',
-  'https://rawcdn.githack.com/' + BASE + '/main/cfg.json',
-  'https://cdn.jsdelivr.net/gh/' + BASE + '@main/cfg.json',
-  'https://cdn.statically.io/gh/' + BASE + '/main/cfg.json'
+  'https://raw.githack.com/itzkaplan12-jpg/kkaaappplllaaan/main/cfg.json',
+  'https://rawcdn.githack.com/itzkaplan12-jpg/kkaaappplllaaan/main/cfg.json',
+  'https://cdn.jsdelivr.net/gh/itzkaplan12-jpg/kkaaappplllaaan@main/cfg.json',
+  'https://cdn.statically.io/gh/itzkaplan12-jpg/kkaaappplllaaan/main/cfg.json',
+  'https://raw.githack.com/itzkaplan12-jpg/kaplan/main/cfg.json'
 ];
 
 function paintMirrors(){
