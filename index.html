@@ -126,8 +126,10 @@
   .ep{height:34px;border-radius:6px;border:1px solid #17171c;background:#0b0b0e;display:grid;
     place-items:center;font-size:11.5px;color:#8f8f99;cursor:pointer;transition:.13s}
   .ep:hover{border-color:#33333d;color:#fff}
-  .ep.seen{color:#6d97ff;border-color:#1b2440}
-  .ep.cur{border-color:var(--rd);color:#fff;background:rgba(224,50,60,.14)}
+  .ep.seen{background:#0e2f1d;border-color:#1d6438;color:#7feda8}
+  .ep.seen:hover{background:#144026;border-color:#27854b;color:#b7ffcf}
+  .ep.cur{background:#4a2405;border-color:#c2620f;color:#ffb46b}
+  .ep.cur:hover{background:#5c2d07;border-color:#e57c1b;color:#ffd0a0}
   #aFoot{flex:none;border-top:1px solid var(--ln);padding:10px 12px;display:flex;gap:6px}
   #aFoot button{flex:1;height:28px;border-radius:7px;border:1px solid var(--ln2);font-size:10.5px;
     letter-spacing:.1em;color:#9a9aa4}
@@ -217,14 +219,15 @@
       <div class="wb" id="aView">
         <div id="aMain">
           <div id="stage">
-            <video id="vid" playsinline crossorigin="anonymous"></video>
+            <video id="vid" playsinline controls crossorigin="anonymous"></video>
             <iframe id="fr" allow="autoplay;fullscreen;encrypted-media" referrerpolicy="no-referrer"></iframe>
             <div id="blank"><div>pick an episode</div><div style="font-size:9.5px;letter-spacing:.3em">1180 in the list</div></div>
           </div>
           <div id="abar">
             <button id="aPrev">&lt; prev</button>
             <button id="aNext">next &gt;</button>
-            <button id="aSkip">skip 85s</button>
+            <button id="aSkip">skip intro</button>
+            <button id="aIntro">auto intro</button>
             <button id="aAuto">auto next</button>
             <button id="aFull">expand</button>
             <span class="sp"></span>
@@ -396,7 +399,8 @@ const A = {
   ep: db.anime.ep || 359,
   win: db.anime.ep || 359,
   vid: $('#vid'), fr: $('#fr'), blank: $('#blank'),
-  hls: null, auto: false, busy: false
+  hls: null, auto: false, busy: false,
+  autoIntro: !!db.autoIntro, introTo: 90, introDone: false
 };
 
 function setStat(t){ $('#astat').textContent = t; }
@@ -441,18 +445,26 @@ function hlsPlay(src){
     s.src = cdn[i++]; s.onload = go; s.onerror = next; document.head.appendChild(s);
   })();
 }
-/* seek that does not wedge the buffer */
+/* seek that does not wedge the buffer. only re-arms when the target is truly outside. */
+let seekArm = null;
 A.vid.addEventListener('seeking', () => {
   if (!A.hls) return;
-  const b = A.vid.buffered;
+  const t = A.vid.currentTime, b = A.vid.buffered;
   let covered = false;
   for (let i = 0; i < b.length; i++){
-    if (A.vid.currentTime >= b.start(i) - 0.4 && A.vid.currentTime <= b.end(i) + 0.4){ covered = true; break; }
+    if (t >= b.start(i) - 1 && t <= b.end(i) + 1){ covered = true; break; }
   }
-  if (!covered){ try { A.hls.startLoad(); } catch (e) {} }
+  if (covered) return;
+  if (seekArm) clearTimeout(seekArm);
+  seekArm = setTimeout(() => { try { A.hls.startLoad(); } catch (e) {} }, 260);
 });
 A.vid.addEventListener('timeupdate', () => {
-  if (Math.floor(A.vid.currentTime) % 5 === 0) save();
+  const t = A.vid.currentTime;
+  if (Math.floor(t) % 5 === 0) save();
+  if (A.autoIntro && !A.introDone && t > 1.5 && t < A.introTo - 1){
+    A.introDone = true;
+    try { A.vid.currentTime = A.introTo; } catch (e) {}
+  }
 });
 A.vid.addEventListener('ended', () => { if (A.auto) goEp(A.ep + 1); });
 addEventListener('beforeunload', save);
@@ -477,7 +489,7 @@ async function resolveEp(n){
 async function goEp(n){
   if (n < 1 || n > TOTAL || A.busy) return;
   A.busy = true;
-  A.ep = n; A.win = n;
+  A.ep = n; A.win = n; A.introDone = false;
   db.anime.ep = n; save(); paintEps();
   clearStage();
   setStat('episode ' + n + ' - loading');
@@ -518,7 +530,17 @@ $('#aGo').onclick = () => {
 $('#aNum').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aGo').click(); });
 $('#aPrev').onclick = () => goEp(A.ep - 1);
 $('#aNext').onclick = () => goEp(A.ep + 1);
-$('#aSkip').onclick = () => { try { A.vid.currentTime = Math.min(A.vid.duration || 1e9, A.vid.currentTime + 85); } catch (e) {} };
+$('#aSkip').onclick = () => {
+  A.introDone = true;
+  const d = A.vid.duration || 1e9;
+  try { A.vid.currentTime = Math.min(A.introTo, Math.max(0, d - 5)); } catch (e) {}
+};
+$('#aIntro').onclick = () => {
+  A.autoIntro = !A.autoIntro;
+  if (!A.autoIntro) A.introDone = false;
+  $('#aIntro').classList.toggle('on', A.autoIntro);
+  db.autoIntro = A.autoIntro; save();
+};
 $('#aAuto').onclick = () => { A.auto = !A.auto; $('#aAuto').classList.toggle('on', A.auto); };
 $('#aFull').onclick = () => {
   const st = $('#stage');
@@ -674,6 +696,7 @@ function paintCheats(){
 pullCfg();
 paintEps();
 paintGames();
+if (A.autoIntro) $('#aIntro').classList.add('on');
 addEventListener('resize', () => { if (db.games.last >= 0) fitG(db.games.last); });
 </script>
 </body>
