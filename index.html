@@ -10,6 +10,8 @@
   :root{
     --bg:#000; --pn:#08080a; --pn2:#0e0e11; --ln:#1a1a1f; --ln2:#2a2a31;
     --tx:#e9e9ec; --dm:#6c6c74; --rd:#e0323c; --r:8px;
+    /* the red. 0 = none, 1 = heavy. one knob for the whole thing. */
+    --glow:.3;
   }
   *{box-sizing:border-box}
   html,body{height:100%;background:#000}
@@ -27,11 +29,11 @@
     justify-content:center;flex-direction:column;overflow:hidden}
   #welcome::before,#welcome::after{content:'';position:absolute;pointer-events:none}
   #welcome::before{left:-14vw;top:-22vh;width:78vw;height:92vh;
-    background:radial-gradient(circle at 50% 50%,rgba(216,38,48,.30),rgba(150,20,28,.13) 42%,transparent 68%);
-    filter:blur(38px)}
+    background:radial-gradient(circle at 50% 50%,rgba(216,38,48,calc(.30 * var(--glow))),rgba(150,20,28,calc(.13 * var(--glow))) 42%,transparent 68%);
+    filter:blur(46px)}
   #welcome::after{right:-18vw;bottom:-26vh;width:70vw;height:86vh;
-    background:radial-gradient(circle at 50% 50%,rgba(90,14,20,.24),transparent 66%);
-    filter:blur(52px)}
+    background:radial-gradient(circle at 50% 50%,rgba(90,14,20,calc(.24 * var(--glow))),transparent 66%);
+    filter:blur(60px)}
   #welcome.gone{display:none}
   .wel{position:relative;z-index:2;text-align:center;width:100%;max-width:420px;padding:0 22px}
   .wel h1{margin:0;font-weight:200;font-size:44px;letter-spacing:.42em;text-indent:.42em;
@@ -54,11 +56,11 @@
   #desk{position:fixed;inset:0;display:none}
   #desk.on{display:block}
   #desk::before{content:'';position:absolute;left:24%;top:-16%;width:52%;height:78%;pointer-events:none;
-    background:radial-gradient(circle at 50% 60%,rgba(200,32,44,.17),rgba(120,14,20,.07) 45%,transparent 70%);
-    filter:blur(46px)}
+    background:radial-gradient(circle at 50% 60%,rgba(200,32,44,calc(.17 * var(--glow))),rgba(120,14,20,calc(.07 * var(--glow))) 45%,transparent 70%);
+    filter:blur(50px)}
   #clock{position:absolute;left:0;right:0;top:8vh;text-align:center;pointer-events:none;z-index:1}
   #clock .t{font-size:clamp(44px,7.2vw,84px);font-weight:300;letter-spacing:-.02em;color:#d9d9df;
-    text-shadow:0 0 44px rgba(224,50,60,.22)}
+    text-shadow:0 0 calc(44px * var(--glow)) rgba(224,50,60,calc(.22 * var(--glow)))}
   #clock .d{margin-top:8px;font-size:10px;letter-spacing:.42em;text-transform:uppercase;color:#4a4a52}
   #brand{position:absolute;right:26px;top:22px;z-index:3;font-size:11px;letter-spacing:.3em;
     text-transform:uppercase;color:#fff;opacity:.85}
